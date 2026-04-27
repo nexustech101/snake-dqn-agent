@@ -1,0 +1,15 @@
+{
+  "agent": "dqn-linear",
+  "observation_mode": "vector",
+  "reward": {
+    "name": "baseline"
+  },
+  "model_path": "models/linear_baseline.pth",
+  "episodes": 500,
+  "final_avg_100": 33.21,
+  "best_avg_100": 34.16,
+  "best_score": 84,
+  "total_steps": 398843,
+  "elapsed_seconds": 1457.698,
+  "elapsed": "00:24:17"
+}

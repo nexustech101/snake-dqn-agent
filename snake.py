@@ -156,6 +156,27 @@ def encode_state(snake: Snake, food: Vec) -> np.ndarray:
     ], dtype=np.float32)
 
 
+def encode_visual_state(snake: Snake, food: Vec) -> np.ndarray:
+    """
+    Build a board-shaped visual state tensor for CNN-based DQN.
+
+    Shape: (3, ROWS, COLS)
+      0: snake head
+      1: snake body, fading from neck to tail
+      2: food
+    """
+    state = np.zeros((3, ROWS, COLS), dtype=np.float32)
+    state[0, snake.head.y, snake.head.x] = 1.0
+
+    body = snake.body[1:]
+    body_len = len(body)
+    for i, seg in enumerate(body):
+        state[1, seg.y, seg.x] = 1.0 - (i / max(body_len, 1))
+
+    state[2, food.y, food.x] = 1.0
+    return state
+
+
 def action_to_dir(current: tuple, action: int) -> tuple:
     """Map a relative action (0=straight, 1=right, 2=left) to an absolute direction."""
     if action == 1:
@@ -163,72 +184,6 @@ def action_to_dir(current: tuple, action: int) -> tuple:
     if action == 2:
         return TURN_LEFT[current]
     return current   # 0 = straight
-
-
-class SnakeEnv:
-    """
-    Headless Snake environment for RL training — no pygame required.
-
-    Observations : encode_state() → np.ndarray shape (11,), dtype float32
-    Actions      : int  0=straight  1=turn right  2=turn left
-    Rewards      :
-        +10    ate food
-        -10    hit wall or self
-        +0.1   moved closer to food (Manhattan distance)
-        -0.1   moved farther from food
-        -10    episode timeout (snake is stuck in a loop)
-    """
-
-    STEPS_PER_SEG = 80   # timeout = this × current snake length
-
-    def __init__(self) -> None:
-        self.snake  = Snake()
-        self.food   = random_food(self.snake)
-        self.score  = 0
-        self._steps = 0   # steps since last food; resets on each food eaten
-
-    # ── gym-style interface ──────────────────────────────────────────────────
-
-    def reset(self) -> np.ndarray:
-        self.snake  = Snake()
-        self.food   = random_food(self.snake)
-        self.score  = 0
-        self._steps = 0
-        return encode_state(self.snake, self.food)
-
-    def step(self, action: int) -> tuple[np.ndarray, float, bool]:
-        """Return (next_state, reward, done)."""
-        self._steps += 1
-        prev_dist = (abs(self.snake.head.x - self.food.x) +
-                     abs(self.snake.head.y - self.food.y))
-
-        # apply the chosen relative action
-        self.snake.buffer_dir(action_to_dir(self.snake.dir, action))
-        new_head = self.snake.step()
-
-        # ── collision → episode ends ──
-        if self.snake.out_of_bounds(new_head) or self.snake.collides_self(new_head):
-            return encode_state(self.snake, self.food), -10.0, True
-
-        # ── food ──
-        if new_head == self.food:
-            self.snake.grow(new_head)
-            self.score  += 1
-            self._steps  = 0
-            self.food    = random_food(self.snake)
-            return encode_state(self.snake, self.food), 10.0, False
-
-        # ── normal move ──
-        self.snake.move(new_head)
-        new_dist = (abs(self.snake.head.x - self.food.x) +
-                    abs(self.snake.head.y - self.food.y))
-        reward   = 0.1 if new_dist < prev_dist else -0.1
-
-        # ── loop timeout ──
-        if self._steps > self.STEPS_PER_SEG * len(self.snake.body):
-            return encode_state(self.snake, self.food), -10.0, True
-
-        return encode_state(self.snake, self.food), reward, False
 
 
 # ── rendering helpers ─────────────────────────────────────────────────────────
@@ -352,7 +307,7 @@ class TrainingRenderer:
 
     def render(
         self,
-        env: SnakeEnv,
+        env: object,
         episode: int,
         best_score: int,
         avg100: float,
@@ -386,7 +341,7 @@ class TrainingRenderer:
 
     def _draw(
         self,
-        env: SnakeEnv,
+        env: object,
         episode: int,
         best_score: int,
         avg100: float,
@@ -491,6 +446,9 @@ def watch_ai(model_path: str = "snake_dqn.pth", speed: int = 12) -> None:
     """Render a trained DQNAgent playing Snake."""
     from dqn_agent import DQNAgent   # local import — avoids circular import
 
+    from agents import observation_mode_for_loaded_agent
+    from env import SnakeEnvironment
+
     agent         = DQNAgent()
     agent.load(model_path)
     agent.epsilon = 0.0   # pure greedy at watch time
@@ -502,7 +460,9 @@ def watch_ai(model_path: str = "snake_dqn.pth", speed: int = 12) -> None:
     font     = pygame.font.SysFont("monospace", 14)
     big_font = pygame.font.SysFont("monospace", 28, bold=True)
 
-    env     = SnakeEnv()
+    env     = SnakeEnvironment(
+        observation_mode=observation_mode_for_loaded_agent(agent)
+    )
     obs     = env.reset()
     episode = 1
     best    = 0

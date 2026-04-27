@@ -1,0 +1,16 @@
+{
+  "agent": "dqn-linear",
+  "observation_mode": "vector",
+  "reward": {
+    "name": "step-cost",
+    "step_cost": 0.01
+  },
+  "model_path": "models/dqn_agent_stepcost.pth",
+  "episodes": 500,
+  "final_avg_100": 30.02,
+  "best_avg_100": 33.51,
+  "best_score": 77,
+  "total_steps": 380630,
+  "elapsed_seconds": 6311.961,
+  "elapsed": "01:45:11"
+}
